@@ -87,13 +87,13 @@
         </div>
       </section>
 
-      <!-- Local Leaderboard Panel -->
+      <!-- Global Leaderboard Panel -->
       <aside class="leaderboard-panel">
         <div class="leaderboard-header">
           <h2>LEADERBOARD</h2>
-          <span class="local-tag">LOCAL</span>
+          <span id="cloudStatusBadge" class="local-tag offline">OFFLINE</span>
         </div>
-        <p class="leaderboard-note">Stored in this browser's localStorage</p>
+        <p class="leaderboard-note">Global top 10 • Real-time Firestore sync</p>
         <ol id="leaderboardList" class="leaderboard-list">
           <li class="empty-row">NO SCORES YET</li>
         </ol>
@@ -110,6 +110,6 @@
     </main>
   </div>
 
-  <script src="game.js"></script>
+  <script type="module" src="game.js"></script>
 </body>
 </html>

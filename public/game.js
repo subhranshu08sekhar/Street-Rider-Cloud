@@ -1,16 +1,42 @@
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js';
+import {
+  getAuth,
+  signInAnonymously,
+  onAuthStateChanged,
+} from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js';
+import {
+  getFirestore,
+  collection,
+  doc,
+  query,
+  orderBy,
+  limit,
+  onSnapshot,
+  runTransaction,
+  serverTimestamp,
+} from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js';
+
 (() => {
   'use strict';
 
+  const firebaseConfig = {
+    apiKey: 'AIzaSyCv2JF2bpaV0vZvxDmHZk9xojig8FIx9So',
+    authDomain: 'street-rider-2206d.firebaseapp.com',
+    projectId: 'street-rider-2206d',
+    storageBucket: 'street-rider-2206d.firebasestorage.app',
+    messagingSenderId: '728361021827',
+    appId: '1:728361021827:web:af750893f2775cac6a06b6',
+    measurementId: 'G-ZBGL19TK8L',
+  };
+
   /**
    * StorageService
-   * Abstraction over localStorage so cloud persistence (e.g., Firebase)
-   * can be integrated later without changing game logic.
+   * Local persistence for nickname, personal best, and mute preference.
    */
   const StorageService = {
     KEYS: {
       NICKNAME: 'street_ride_nickname',
       BEST_SCORE: 'street_ride_best_score',
-      LEADERBOARD: 'street_ride_local_leaderboard',
       MUTED: 'street_ride_muted',
     },
 
@@ -38,31 +64,117 @@
     setMuted(muted) {
       localStorage.setItem(this.KEYS.MUTED, String(muted));
     },
-
-    getLeaderboard() {
-      try {
-        const raw = localStorage.getItem(this.KEYS.LEADERBOARD);
-        const parsed = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? parsed : [];
-      } catch {
-        return [];
-      }
-    },
-
-    saveScore(nickname, score) {
-      if (score <= 0) return this.getLeaderboard();
-      const board = this.getLeaderboard();
-      board.push({
-        nickname,
-        score,
-        date: new Date().toISOString(),
-      });
-      board.sort((a, b) => b.score - a.score);
-      const topTen = board.slice(0, 10);
-      localStorage.setItem(this.KEYS.LEADERBOARD, JSON.stringify(topTen));
-      return topTen;
-    },
   };
+
+  /**
+   * CloudService
+   * Firebase Anonymous Auth + Cloud Firestore real-time leaderboard.
+   * Gracefully falls back to OFFLINE mode if connection fails.
+   */
+  class CloudService {
+    constructor(onStatusChange, onLeaderboardUpdate) {
+      this.onStatusChange = onStatusChange;
+      this.onLeaderboardUpdate = onLeaderboardUpdate;
+      this.uid = null;
+      this.db = null;
+      this.auth = null;
+      this.unsubscribeLeaderboard = null;
+      this.isOnline = false;
+    }
+
+    init() {
+      try {
+        const app = initializeApp(firebaseConfig);
+        this.auth = getAuth(app);
+        this.db = getFirestore(app);
+
+        onAuthStateChanged(this.auth, (user) => {
+          if (user) {
+            this.uid = user.uid;
+            this.setOnline(true);
+            this.subscribeLeaderboard();
+          } else {
+            this.uid = null;
+            this.setOnline(false);
+          }
+        });
+
+        signInAnonymously(this.auth).catch((err) => {
+          console.warn('Firebase anonymous auth failed, running offline:', err);
+          this.setOnline(false);
+        });
+      } catch (err) {
+        console.warn('Firebase initialization failed, running offline:', err);
+        this.setOnline(false);
+      }
+    }
+
+    setOnline(online) {
+      this.isOnline = online;
+      if (this.onStatusChange) {
+        this.onStatusChange(online);
+      }
+    }
+
+    subscribeLeaderboard() {
+      if (!this.db || this.unsubscribeLeaderboard) return;
+
+      const q = query(
+        collection(this.db, 'leaderboard'),
+        orderBy('bestScore', 'desc'),
+        limit(10)
+      );
+
+      this.unsubscribeLeaderboard = onSnapshot(
+        q,
+        (snapshot) => {
+          this.setOnline(true);
+          const entries = [];
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            entries.push({
+              uid: docSnap.id,
+              playerName: data.playerName || 'PLAYER',
+              bestScore: data.bestScore || 0,
+            });
+          });
+          if (this.onLeaderboardUpdate) {
+            this.onLeaderboardUpdate(entries);
+          }
+        },
+        (err) => {
+          console.warn('Firestore leaderboard listener error:', err);
+          this.setOnline(false);
+        }
+      );
+    }
+
+    async submitBestScore(playerName, score) {
+      if (!this.db || !this.uid || score <= 0) return;
+
+      const userRef = doc(this.db, 'leaderboard', this.uid);
+      try {
+        await runTransaction(this.db, async (transaction) => {
+          const snap = await transaction.get(userRef);
+          if (snap.exists()) {
+            const currentBest = snap.data().bestScore || 0;
+            if (score <= currentBest) {
+              return;
+            }
+          }
+          transaction.set(userRef, {
+            playerName,
+            bestScore: score,
+            updatedAt: serverTimestamp(),
+          });
+        });
+        this.setOnline(true);
+      } catch (err) {
+        console.warn('Failed to update cloud leaderboard:', err);
+        this.setOnline(false);
+      }
+    }
+  }
 
   /**
    * SoundEngine
@@ -134,7 +246,7 @@
   /**
    * StreetRideGame
    * Top-down retro street racer with 3-lane steering, oncoming traffic,
-   * increasing speed, and local leaderboard.
+   * increasing speed, and real-time cloud leaderboard.
    */
   class StreetRideGame {
     constructor() {
@@ -163,6 +275,7 @@
       this.finalBest = document.getElementById('finalBest');
       this.medalDisplay = document.getElementById('medalDisplay');
       this.leaderboardList = document.getElementById('leaderboardList');
+      this.cloudStatusBadge = document.getElementById('cloudStatusBadge');
 
       this.sound = new SoundEngine();
       this.nickname = StorageService.getNickname();
@@ -176,7 +289,7 @@
       this.spawnTimer = 0;
 
       this.player = {
-        lane: 1, // 0, 1, 2
+        lane: 1,
         x: this.getLaneCenter(1),
         targetX: this.getLaneCenter(1),
         y: this.height - 105,
@@ -185,9 +298,14 @@
         tilt: 0,
       };
 
+      this.cloud = new CloudService(
+        (online) => this.updateCloudStatusUI(online),
+        (entries) => this.renderLeaderboard(entries)
+      );
+
       this.bindEvents();
       this.updateMuteUI();
-      this.renderLeaderboard();
+      this.cloud.init();
 
       if (this.nickname) {
         this.setPlayer(this.nickname);
@@ -278,6 +396,11 @@
       this.muteBtn.textContent = this.sound.muted ? 'SFX: OFF' : 'SFX: ON';
     }
 
+    updateCloudStatusUI(online) {
+      this.cloudStatusBadge.textContent = online ? 'CLOUD' : 'OFFLINE';
+      this.cloudStatusBadge.className = `local-tag ${online ? 'cloud' : 'offline'}`;
+    }
+
     showNicknameScreen() {
       this.state = 'NICKNAME';
       this.nicknameInput.value = this.nickname;
@@ -338,7 +461,6 @@
       const lane = Math.floor(Math.random() * this.laneCount);
       const color = colors[Math.floor(Math.random() * colors.length)];
 
-      // Avoid spawning directly on top of another car in the same lane
       const tooClose = this.traffic.some(
         (car) => car.lane === lane && car.y < 140
       );
@@ -367,31 +489,26 @@
 
       this.roadOffset = (this.roadOffset + diff.roadSpeed * dt) % 60;
 
-      // Smooth lane steering
       const dx = this.player.targetX - this.player.x;
       this.player.x += dx * Math.min(1, dt * 16);
       this.player.tilt *= Math.max(0, 1 - dt * 10);
 
-      // Spawn oncoming traffic
       this.spawnTimer += dt;
       if (this.spawnTimer >= diff.spawnInterval) {
         this.spawnTimer = 0;
         this.spawnTraffic();
       }
 
-      // Update traffic & check collisions
       for (let i = this.traffic.length - 1; i >= 0; i--) {
         const car = this.traffic[i];
         car.y += diff.trafficSpeed * dt;
 
-        // Score when car passes player
         if (!car.passed && car.y > this.player.y + this.player.height / 2) {
           car.passed = true;
           this.score += 1;
           this.sound.score();
         }
 
-        // AABB collision with slight forgiveness
         const hitX = Math.abs(this.player.x - car.x) < (this.player.width + car.width) * 0.42;
         const hitY = Math.abs(this.player.y - car.y) < (this.player.height + car.height) * 0.44;
         if (hitX && hitY) {
@@ -420,10 +537,8 @@
       if (this.score > this.bestScore) {
         this.bestScore = this.score;
         StorageService.setBestScore(this.bestScore);
+        this.cloud.submitBestScore(this.nickname, this.bestScore);
       }
-
-      StorageService.saveScore(this.nickname, this.score);
-      this.renderLeaderboard();
 
       const medal = this.getMedal(this.score);
       this.finalScore.textContent = String(this.score);
@@ -434,11 +549,10 @@
       this.gameOverOverlay.classList.remove('hidden');
     }
 
-    renderLeaderboard() {
-      const board = StorageService.getLeaderboard();
+    renderLeaderboard(entries = []) {
       this.leaderboardList.innerHTML = '';
 
-      if (board.length === 0) {
+      if (entries.length === 0) {
         const li = document.createElement('li');
         li.className = 'empty-row';
         li.textContent = 'NO SCORES YET';
@@ -446,7 +560,7 @@
         return;
       }
 
-      board.forEach((entry, idx) => {
+      entries.forEach((entry, idx) => {
         const li = document.createElement('li');
         const left = document.createElement('span');
         left.className = 'lb-name';
@@ -455,13 +569,13 @@
         rank.className = 'lb-rank';
         rank.textContent = `#${idx + 1}`;
 
-        const name = document.createTextNode(entry.nickname);
+        const name = document.createTextNode(entry.playerName);
         left.appendChild(rank);
         left.appendChild(name);
 
         const score = document.createElement('span');
         score.className = 'lb-score';
-        score.textContent = String(entry.score);
+        score.textContent = String(entry.bestScore);
 
         li.appendChild(left);
         li.appendChild(score);
@@ -493,16 +607,13 @@
       ctx.fillStyle = '#1b263b';
       if (isPlayer) {
         ctx.fillRect(-width / 2 + 6, -height / 2 + 16, width - 12, 16);
-        // Headlights
         ctx.fillStyle = '#ffec27';
         ctx.fillRect(-width / 2 + 4, -height / 2 + 2, 10, 5);
         ctx.fillRect(width / 2 - 14, -height / 2 + 2, 10, 5);
-        // Racing stripe
         ctx.fillStyle = '#fff';
         ctx.fillRect(-4, -height / 2 + 34, 8, height - 40);
       } else {
         ctx.fillRect(-width / 2 + 6, height / 2 - 32, width - 12, 16);
-        // Headlights facing down
         ctx.fillStyle = '#ffec27';
         ctx.fillRect(-width / 2 + 4, height / 2 - 7, 10, 5);
         ctx.fillRect(width / 2 - 14, height / 2 - 7, 10, 5);

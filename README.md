@@ -9,7 +9,7 @@ A retro arcade 3-lane street racing game built with HTML5 Canvas, CSS, and vanil
 - **Increasing Difficulty**: Road speed, oncoming traffic speed, and spawn rate scale up as your score increases.
 - **Score Tracking & Medals**: Earn Bronze (10+), Silver (20+), Gold (30+), and Platinum (40+) medals.
 - **8-Bit Sound Effects**: Web Audio API synthesized steering, scoring, and crash sounds with a persistent SFX mute toggle.
-- **Local Leaderboard**: Displays the top 10 local scores clearly labeled as **LOCAL**.
+- **Global Cloud Leaderboard**: Real-time top 10 leaderboard powered by Cloud Firestore (`CLOUD` / `OFFLINE` status indicator).
 
 ## Controls
 
@@ -21,13 +21,34 @@ A retro arcade 3-lane street racing game built with HTML5 Canvas, CSS, and vanil
 - `public/index.html` — Arcade cabinet layout, overlays (Nickname, Start, Game Over), and the Local Leaderboard panel.
 - `public/style.css` — Retro arcade theme, responsive layout, and medal badges.
 - `public/game.js` —
-  - `StorageService`: Abstracts persistence over `localStorage` (nickname, personal best, mute state, and top-10 local leaderboard) so cloud backends like Firebase can be integrated later without changing game logic.
+  - `StorageService`: Local persistence for nickname, personal best, and mute state via `localStorage`.
+  - `CloudService`: Firebase Anonymous Authentication + Cloud Firestore real-time leaderboard (`onSnapshot`) and transactional best-score updates (`runTransaction`), with automatic `OFFLINE` fallback.
   - `SoundEngine`: Zero-dependency Web Audio API 8-bit sound synthesizer.
   - `StreetRideGame`: `requestAnimationFrame` loop with delta-time physics, traffic spawning, collision detection, and UI state management.
 
-## Current Storage Implementation
+## Cloud Architecture (Firebase)
 
-All player data (nickname, personal best score, mute preference, and the top-10 leaderboard) is currently stored locally in the browser via `localStorage` under `street_ride_*` keys. No cloud backend or Firebase integration is connected yet.
+- **Firebase Anonymous Authentication**: Assigns each player a persistent `uid` without requiring sign-up.
+- **Cloud Firestore (`leaderboard` collection)**:
+  - Document ID: authenticated user's `uid`.
+  - Fields: `playerName` (string, 3–12 chars), `bestScore` (integer), `updatedAt` (server timestamp).
+  - Transactional updates ensure a player's document is only created or updated when they beat their previous personal best.
+  - Real-time `onSnapshot` listener keeps the top 10 leaderboard updated automatically.
+  - Security rules (`firestore.rules`) allow authenticated reads, restrict writes to the player's own `uid`, validate field types/ranges, prevent decreasing scores, and deny deletions.
+
+## Live Demo
+
+Play online: https://street-rider-2206d.web.app
+
+## Deploying to Firebase
+
+1. Ensure you are logged in (`firebase login`) and targeting `street-rider-2206d` (`.firebaserc`).
+2. Deploy Firestore security rules and Hosting:
+
+```bash
+firebase deploy --only firestore:rules
+firebase deploy --only hosting
+```
 
 ## Running Locally
 

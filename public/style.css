@@ -290,6 +290,16 @@ body {
   padding: 4px 6px;
 }
 
+.local-tag.cloud {
+  background: var(--border-neon);
+  color: #0d0f1a;
+}
+
+.local-tag.offline {
+  background: var(--accent-red);
+  color: #fff;
+}
+
 .leaderboard-note {
   font-size: 8px;
   color: var(--text-muted);
