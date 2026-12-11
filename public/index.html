@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>STREET RIDE — Retro Arcade</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="arcade-wrapper">
+    <header class="arcade-header">
+      <div class="title-group">
+        <h1>STREET RIDE</h1>
+        <span class="subtitle">INSERT COIN • RETRO RACER</span>
+      </div>
+      <div class="header-controls">
+        <span id="playerBadge" class="player-badge hidden">PLAYER: ---</span>
+        <button id="muteBtn" class="arcade-btn small" type="button" aria-label="Toggle Sound">
+          SFX: ON
+        </button>
+      </div>
+    </header>
+
+    <main class="arcade-main">
+      <section class="cabinet-frame">
+        <div class="canvas-container">
+          <canvas id="gameCanvas" width="420" height="600"></canvas>
+
+          <!-- Nickname Entry Overlay -->
+          <div id="nicknameOverlay" class="overlay">
+            <div class="panel">
+              <h2>ENTER NICKNAME</h2>
+              <p class="hint">3-12 CHARACTERS • SAVED LOCALLY</p>
+              <form id="nicknameForm" autocomplete="off">
+                <input
+                  id="nicknameInput"
+                  type="text"
+                  maxlength="12"
+                  placeholder="PLAYER1"
+                  required
+                />
+                <button type="submit" class="arcade-btn primary">START</button>
+              </form>
+              <p id="nicknameError" class="error-text"></p>
+            </div>
+          </div>
+
+          <!-- Start Screen Overlay -->
+          <div id="startOverlay" class="overlay hidden">
+            <div class="panel">
+              <h2>GET READY!</h2>
+              <p class="best-line">PERSONAL BEST: <span id="startBest">0</span></p>
+              <div class="controls-box">
+                <p>LEFT / RIGHT (OR A / D)</p>
+                <p>OR TAP LEFT / RIGHT SIDE</p>
+              </div>
+              <button id="startPlayBtn" class="arcade-btn primary" type="button">START RIDE</button>
+              <button id="changeNickFromStartBtn" class="arcade-btn secondary" type="button">CHANGE NICKNAME</button>
+            </div>
+          </div>
+
+          <!-- Game Over Overlay -->
+          <div id="gameOverOverlay" class="overlay hidden">
+            <div class="panel">
+              <h2 class="gameover-title">GAME OVER</h2>
+              <div class="score-card">
+                <div class="score-row">
+                  <span>SCORE</span>
+                  <span id="finalScore">0</span>
+                </div>
+                <div class="score-row">
+                  <span>BEST</span>
+                  <span id="finalBest">0</span>
+                </div>
+                <div class="medal-row">
+                  <span>MEDAL</span>
+                  <span id="medalDisplay" class="medal-badge none">NONE</span>
+                </div>
+              </div>
+              <button id="restartBtn" class="arcade-btn primary" type="button">PLAY AGAIN</button>
+              <button id="changeNickFromOverBtn" class="arcade-btn secondary" type="button">CHANGE NICKNAME</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Local Leaderboard Panel -->
+      <aside class="leaderboard-panel">
+        <div class="leaderboard-header">
+          <h2>LEADERBOARD</h2>
+          <span class="local-tag">LOCAL</span>
+        </div>
+        <p class="leaderboard-note">Stored in this browser's localStorage</p>
+        <ol id="leaderboardList" class="leaderboard-list">
+          <li class="empty-row">NO SCORES YET</li>
+        </ol>
+        <div class="milestones-box">
+          <h3>MEDALS</h3>
+          <ul>
+            <li><span class="dot bronze"></span>10+ BRONZE</li>
+            <li><span class="dot silver"></span>20+ SILVER</li>
+            <li><span class="dot gold"></span>30+ GOLD</li>
+            <li><span class="dot plat"></span>40+ PLATINUM</li>
+          </ul>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

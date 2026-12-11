@@ -1,0 +1,23 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.vscode/
+.idea/
+
+# Dependencies & Build
+node_modules/
+dist/
+build/
+
+# Environment & Secrets
+.env
+.env.*
+*.pem
+*.key
+serviceAccountKey.json
+
+# Firebase local cache
+.firebase/
+firebase-debug.log
